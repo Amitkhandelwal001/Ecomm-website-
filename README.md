@@ -2,6 +2,8 @@
 
 A front-end admin dashboard for an online store, built with **React** and **JavaScript**.
 
+**Live demo:** https://ecomm-website-pi.vercel.app (click **Use demo account**, then **Sign in**)
+
 ## Screenshots
 
 ![Overview page with revenue chart and order status](docs/screenshots/overview.jpg)
@@ -55,7 +57,7 @@ npm install
 npm run dev
 ```
 
-Open the address shown in the terminal, usually http://localhost:5173, and click **Use demo account** to sign in.
+Open the address shown in the terminal and click **Use demo account** to sign in.
 
 ## Note
 
