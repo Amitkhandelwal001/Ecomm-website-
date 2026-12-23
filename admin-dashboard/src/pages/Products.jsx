@@ -1,367 +1,187 @@
-
 import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useStore } from '../lib/storeContext';
+import { LOW_STOCK, byId, isLowStock, priceOf } from '../lib/selectors';
+import { fmtDay, money, plural, sortBy } from '../lib/format';
+import usePaging from '../hooks/usePaging';
+import Icon from '../components/Icon';
+import Menu from '../components/Menu';
+import { Button, Empty, IconButton, PageHeader, Pager, SearchBox, Select, SortTh, StatusChip, Thumb } from '../components/ui';
 
-import {
-  Box,
-  Toolbar,
-  Typography,
-  Button,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Chip,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  MenuItem,
-  IconButton
-} from '@mui/material';
+function Products() {
+  const { db, update, notify, confirm } = useStore();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const category = params.get('category') || 'all';
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
+  const [sort, setSort] = useState({ k: 'updated', d: 'desc' });
+  const [selected, setSelected] = useState([]);
 
-import AddIcon from '@mui/icons-material/Add';
-import DeleteIcon from '@mui/icons-material/Delete';
-import EditIcon from '@mui/icons-material/Edit';
+  const q = query.trim().toLowerCase();
+  const filtered = db.products.filter((p) =>
+    (category === 'all' || p.categoryId === category)
+    && (status === 'all' || p.status === status)
+    && `${p.name} ${p.sku}`.toLowerCase().includes(q));
+  const sorted = sortBy(filtered, sort, (p) => ({ name: p.name, price: priceOf(p), stock: p.stock, updated: p.updatedAt }));
+  const { rows, pager, setPage } = usePaging(sorted);
 
-function Products({ products, setProducts }) {
+  const setCategory = (v) => setParams(v === 'all' ? {} : { category: v }, { replace: true });
+  const clearFilters = () => { setQuery(''); setStatus('all'); setCategory('all'); };
 
-  // Product Data
- 
+  const pageIds = rows.map((p) => p.id);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const someSelected = pageIds.some((id) => selected.includes(id));
+  const toggleOne = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const toggleAll = () => setSelected((s) => (allSelected
+    ? s.filter((id) => !pageIds.includes(id))
+    : [...new Set([...s, ...pageIds])]));
 
+  const bulkStatus = (next) => {
+    update((s) => s.db.products.forEach((p) => {
+      if (selected.includes(p.id)) { p.status = next; p.updatedAt = Date.now(); }
+    }));
+    notify(`${plural(selected.length, 'product')} updated`);
+    setSelected([]);
+  };
 
-  // Dialog State
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('All');
-
-  // Form Data
-  const [formData, setFormData] = useState({
-    name: '',
-    category: '',
-    price: '',
-    stock: ''
+  const remove = (ids, name) => confirm({
+    title: ids.length === 1 ? 'Delete product?' : `Delete ${plural(ids.length, 'product')}?`,
+    body: <>{name ? <b>{name}</b> : 'The selected products'} will be removed from the catalog. Past orders keep their line items. This can’t be undone.</>,
+    ok: 'Delete',
+    danger: true,
+    onConfirm: () => {
+      update((s) => { s.db.products = s.db.products.filter((p) => !ids.includes(p.id)); });
+      setSelected((s) => s.filter((id) => !ids.includes(id)));
+      notify(`${plural(ids.length, 'product')} deleted`);
+    },
   });
 
-  // Handle Input Changes
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
+  const duplicate = (p) => {
+    const id = `P${db.seq.product}`;
+    const taken = new Set(db.products.map((x) => x.sku));
+    let n = 2;
+    let sku = '';
+    do { sku = `${p.sku.slice(0, 16)}-C${n++}`; } while (taken.has(sku));
+    update((s) => {
+      const now = Date.now();
+      s.db.seq.product++;
+      s.db.products.unshift({ ...p, id, sku, name: `${p.name} (copy)`, status: 'draft', createdAt: now, updatedAt: now, rating: 0, reviews: 0 });
     });
+    notify('Duplicated as draft');
+    navigate(`/products/${id}`);
   };
 
-  // Add Product
- const handleAddProduct = (e) => {
-  e.preventDefault();
+  const sortProps = { sort, onSort: setSort };
 
-  const productData = {
-    name: formData.name,
-    category: formData.category,
-    price: `₹${Number(formData.price).toLocaleString('en-IN')}`,
-    stock: Number(formData.stock)
-  };
-
-  if (editingId !== null) {
-    // UPDATE existing product
-    setProducts(
-      products.map((product) =>
-        product.id === editingId
-          ? { ...product, ...productData }
-          : product
-      )
-    );
-  } else {
-    // ADD new product
-    const newProduct = {
-      id: Date.now(),
-      ...productData
-    };
-
-    setProducts([...products, newProduct]);
-  }
-
-  setEditingId(null);
-
-  setFormData({
-    name: '',
-    category: '',
-    price: '',
-    stock: ''
-  });
-
-  setOpen(false);
-};
-
-  // Delete Product
-  const handleDeleteProduct = (id) => {
-    setProducts(
-      products.filter((product) => product.id !== id)
-    );
-  };
-
-  const handleEditProduct = (product) => {
-  setEditingId(product.id);
-
-  setFormData({
-    name: product.name,
-    category: product.category,
-    price: product.price.replace(/[₹,]/g, ''),
-    stock: product.stock
-  });
-
-  setOpen(true);
-};
-
-const filteredProducts = products.filter((product) => {
-  const matchesSearch = product.name
-    .toLowerCase()
-    .includes(search.toLowerCase());
-
-  const matchesCategory =
-    categoryFilter === 'All' ||
-    product.category === categoryFilter;
-
-  return matchesSearch && matchesCategory;
-});
   return (
-    <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
-
-      <Toolbar />
-
-      {/* Page Header */}
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center'
-        }}
+    <>
+      <PageHeader
+        title="Products"
+        subtitle={`${plural(db.products.length, 'product')} · ${db.products.filter((p) => p.status === 'active').length} active · ${db.products.filter(isLowStock).length} low stock`}
       >
-        <Typography variant="h4" fontWeight="bold">
-          Products
-        </Typography>
+        <Button icon="plus" to="/products/new">Add product</Button>
+      </PageHeader>
 
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setOpen(true)}
-        >
-          Add Product
-        </Button>
-      </Box>
-      <TextField
-  label="Search Products"
-  size="small"
-  value={search}
-  onChange={(e) => setSearch(e.target.value)}
-  sx={{ mt: 3, width: 300 }}
-/>
+      <section className="card" aria-label="Product list">
+        <div className="toolbar">
+          <SearchBox value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Search by name or SKU" />
+          <Select label="Category" width={190} value={category} onChange={(v) => { setCategory(v); setPage(1); }} options={[['all', 'All categories'], ...db.categories.map((c) => [c.id, c.name])]} />
+          <Select label="Status" width={160} value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[['all', 'All statuses'], ['active', 'Active'], ['draft', 'Draft'], ['archived', 'Archived']]} />
+        </div>
 
-      {/* Products Table */}
-      <TableContainer
-        component={Paper}
-        elevation={2}
-        sx={{ mt: 4 }}
-      >
-        <Table>
+        {selected.length > 0 && (
+          <div className="bulk" role="region" aria-label="Bulk actions">
+            <span>{selected.length} selected</span>
+            <Button variant="text" size="sm" onClick={() => bulkStatus('active')}>Set active</Button>
+            <Button variant="text" size="sm" onClick={() => bulkStatus('draft')}>Move to draft</Button>
+            <Button variant="text" size="sm" color="error" icon="trash" onClick={() => remove(selected)}>Delete</Button>
+            <span className="f1" />
+            <Button variant="text" size="sm" onClick={() => setSelected([])}>Clear selection</Button>
+          </div>
+        )}
 
-          <TableHead>
-            <TableRow>
-              <TableCell><b>ID</b></TableCell>
-              <TableCell><b>Product Name</b></TableCell>
-              <TableCell><b>Category</b></TableCell>
-              <TableCell><b>Price</b></TableCell>
-              <TableCell><b>Stock</b></TableCell>
-              <TableCell><b>Status</b></TableCell>
-              <TableCell><b>Actions</b></TableCell>
-            </TableRow>
-          </TableHead>
-
-          <TableBody>
-            {filteredProducts.map((product) => (
-              <TableRow key={product.id}>
-
-                <TableCell>{product.id}</TableCell>
-
-                <TableCell>{product.name}</TableCell>
-
-                <TableCell>{product.category}</TableCell>
-
-                <TableCell>{product.price}</TableCell>
-
-                <TableCell>{product.stock}</TableCell>
-
-                {/* Status Column */}
-                <TableCell>
-                  <Chip
-                    label={
-                      product.stock > 0
-                        ? 'Available'
-                        : 'Out of Stock'
-                    }
-                    color={
-                      product.stock > 0
-                        ? 'success'
-                        : 'error'
-                    }
-                    size="small"
-                  />
-                </TableCell>
-
-                {/* Actions Column */}
-                <TableCell>
-                  <IconButton
-  color="primary"
-  onClick={() => handleEditProduct(product)}
->
-  <EditIcon />
-</IconButton>
-
-                  <IconButton
-                    color="error"
-                    onClick={() =>
-                      handleDeleteProduct(product.id)
-                    }
-                  >
-                    <DeleteIcon />
-                  </IconButton>
-                </TableCell>
-
-              </TableRow>
-            ))}
-          </TableBody>
-
-        </Table>
-      </TableContainer>
-
-      {/* Add Product Dialog */}
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        fullWidth
-        maxWidth="sm"
-      >
-        <DialogTitle>
-          Add New Product
-        </DialogTitle>
-
-        <Box
-          component="form"
-          onSubmit={handleAddProduct}
-        >
-          <DialogContent>
-
-            <TextField
-              fullWidth
-              label="Product Name"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              required
-              margin="normal"
-            />
-
-            <TextField
-              select
-              fullWidth
-              label="Category"
-              name="category"
-              value={formData.category}
-              onChange={handleChange}
-              required
-              margin="normal"
-            >
-              <MenuItem value="Electronics">
-                Electronics
-              </MenuItem>
-
-              <MenuItem value="Accessories">
-                Accessories
-              </MenuItem>
-
-              <MenuItem value="Wearables">
-                Wearables
-              </MenuItem>
-            </TextField>
-
-            <TextField
-              fullWidth
-              label="Price"
-              name="price"
-              type="number"
-              value={formData.price}
-              onChange={handleChange}
-              required
-              slotProps={{
-                htmlInput: { min: 0 }
-              }}
-              margin="normal"
-            />
-
-            <TextField
-              fullWidth
-              label="Stock"
-              name="stock"
-              type="number"
-              value={formData.stock}
-              onChange={handleChange}
-              required
-              slotProps={{
-                htmlInput: { min: 0, step: 1 }
-              }}
-              margin="normal"
-            />
-            <TextField
-              select
-              label="Filter by Category"
-              size="small"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              sx={{ mt: 3, ml: 2, width: 200 }}
->
-  <MenuItem value="All">All Categories</MenuItem>
-  <MenuItem value="Electronics">Electronics</MenuItem>
-  <MenuItem value="Accessories">Accessories</MenuItem>
-  <MenuItem value="Wearables">Wearables</MenuItem>
-</TextField>
-
-          </DialogContent>
-
-          <DialogActions sx={{ p: 3 }}>
-            <Button
-              onClick={() => {
-  setEditingId(null);
-
-  setFormData({
-    name: '',
-    category: '',
-    price: '',
-    stock: ''
-  });
-
-  setOpen(true);
-}}
-              color="inherit"
-            >
-              Cancel
-            </Button>
-
-            <Button
-              type="submit"
-              variant="contained"
-            >
-              Add Product
-            </Button>
-          </DialogActions>
-
-        </Box>
-      </Dialog>
-
-    </Box>
+        {!db.products.length ? (
+          <Empty title="No products yet" action={<Button icon="plus" to="/products/new">Add product</Button>}>Add your first product to start selling.</Empty>
+        ) : !rows.length ? (
+          <Empty icon="search" title="No products match your filters" action={<Button variant="outlined" onClick={clearFilters}>Clear filters</Button>}>
+            {query ? `Nothing matches “${query}”. Check the spelling or try a SKU.` : 'Try a different category or status.'}
+          </Empty>
+        ) : (
+          <>
+            <div className="tbl-wrap resp">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th className="w1">
+                      <label className="check">
+                        <input type="checkbox" aria-label="Select all on this page" checked={allSelected} onChange={toggleAll} ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }} />
+                      </label>
+                    </th>
+                    <SortTh label="Product" k="name" {...sortProps} />
+                    <th className="hide-md">SKU</th>
+                    <th className="hide-md">Category</th>
+                    <SortTh label="Price" k="price" className="r" {...sortProps} />
+                    <SortTh label="Stock" k="stock" className="r" {...sortProps} />
+                    <th>Status</th>
+                    <SortTh label="Updated" k="updated" className="hide-md" {...sortProps} />
+                    <th className="w1"><span className="sr">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((p) => (
+                    <tr key={p.id} className={selected.includes(p.id) ? 'sel' : ''}>
+                      <td><label className="check"><input type="checkbox" aria-label={`Select ${p.name}`} checked={selected.includes(p.id)} onChange={() => toggleOne(p.id)} /></label></td>
+                      <td>
+                        <div className="cell-main">
+                          <Thumb art={p.art} />
+                          <div>
+                            <Link to={`/products/${p.id}`} style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</Link>
+                            <span className="t-cap muted" style={{ display: 'block' }}>{p.id}{p.featured ? ' · Featured' : ''}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hide-md muted nowrap">{p.sku}</td>
+                      <td className="hide-md">{byId(db.categories, p.categoryId)?.name || 'Uncategorized'}</td>
+                      <td className="r num nowrap">{p.salePrice ? <><b>{money(p.salePrice)}</b> <s className="muted t-small">{money(p.price)}</s></> : money(p.price)}</td>
+                      <td className="r num nowrap" style={p.stock <= LOW_STOCK ? { color: `var(--${p.stock ? 'warning' : 'error'}-main)`, fontWeight: 600 } : undefined}>{p.stock}</td>
+                      <td><StatusChip status={p.status} /></td>
+                      <td className="hide-md muted nowrap t-small">{fmtDay(p.updatedAt)}</td>
+                      <td>
+                        <Menu trigger={(props) => <IconButton icon="more" label={`Actions for ${p.name}`} tip={false} className="sm" {...props} />}>
+                          {(close) => (
+                            <>
+                              <button type="button" className="mi" role="menuitem" onClick={() => { close(); navigate(`/products/${p.id}`); }}><Icon name="edit" size={18} />Edit</button>
+                              <button type="button" className="mi" role="menuitem" onClick={() => { close(); duplicate(p); }}><Icon name="copy" size={18} />Duplicate</button>
+                              <hr />
+                              <button type="button" className="mi danger" role="menuitem" onClick={() => { close(); remove([p.id], p.name); }}><Icon name="trash" size={18} />Delete</button>
+                            </>
+                          )}
+                        </Menu>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mlist">
+              {rows.map((p) => (
+                <button key={p.id} type="button" className="mitem" onClick={() => navigate(`/products/${p.id}`)}>
+                  <Thumb art={p.art} size="lg" />
+                  <span className="stack f1 g4">
+                    <b className="t-body2" style={{ fontWeight: 600 }}>{p.name}</b>
+                    <span className="t-cap muted">{p.sku} · {p.stock} in stock</span>
+                    <span className="row"><StatusChip status={p.status} /></span>
+                  </span>
+                  <b className="num">{money(priceOf(p))}</b>
+                </button>
+              ))}
+            </div>
+            <Pager {...pager} />
+          </>
+        )}
+      </section>
+    </>
   );
 }
 

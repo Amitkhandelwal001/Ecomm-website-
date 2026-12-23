@@ -1,102 +1,56 @@
+import { Link, NavLink } from 'react-router-dom';
+import { useStore } from '../lib/storeContext';
+import Icon from './Icon';
+import { Logo } from './ui';
 
-import {
-  Drawer,
-  Toolbar,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText
-} from '@mui/material';
+const STORE_LINKS = [
+  ['/', 'Overview', 'dash'],
+  ['/products', 'Products', 'box'],
+  ['/categories', 'Categories', 'tag'],
+  ['/orders', 'Orders', 'receipt'],
+  ['/customers', 'Customers', 'users'],
+];
 
-import { NavLink } from 'react-router-dom';
+export function NavLinks({ collapsed, onNavigate }) {
+  const { db } = useStore();
+  const openOrders = db.orders.filter((o) => o.status === 'pending' || o.status === 'processing').length;
 
-import DashboardIcon from '@mui/icons-material/Dashboard';
-import InventoryIcon from '@mui/icons-material/Inventory';
-import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
-import PeopleIcon from '@mui/icons-material/People';
-import SettingsIcon from '@mui/icons-material/Settings';
-
-function Sidebar() {
-
-  const menuItems = [
-    { text: 'Dashboard', path: '/', icon: <DashboardIcon /> },
-    { text: 'Products', path: '/products', icon: <InventoryIcon /> },
-    { text: 'Orders', path: '/orders', icon: <ShoppingCartIcon /> },
-    { text: 'Customers', path: '/customers', icon: <PeopleIcon /> },
-    { text: 'Settings', path: '/settings', icon: <SettingsIcon /> }
-  ];
+  const item = ([to, label, icon]) => (
+    <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}>
+      <Icon name={icon} />
+      <span className="nav-l">{label}</span>
+      {to === '/orders' && openOrders > 0 && <span className="nav-b num">{openOrders}</span>}
+    </NavLink>
+  );
 
   return (
+    <>
+      <div className="nav-sec">Store</div>
+      {STORE_LINKS.map(item)}
+      <div className="nav-sec">System</div>
+      {item(['/settings', 'Settings', 'gear'])}
+    </>
+  );
+}
 
-    <Drawer
-      variant="permanent"
-      sx={{
-        width: 240,
-        flexShrink: 0,
+function Sidebar() {
+  const { collapsed, update } = useStore();
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
 
-        '& .MuiDrawer-paper': {
-          width: 240,
-          boxSizing: 'border-box',
-          backgroundColor: '#ffffff'
-        }
-      }}
-    >
-
-      <Toolbar>
-        <h3>Admin Panel</h3>
-      </Toolbar>
-
-      <List sx={{ px: 1 }}>
-
-        {menuItems.map((item) => (
-
-          <ListItemButton
-            key={item.text}
-            component={NavLink}
-            to={item.path}
-
-            sx={{
-              borderRadius: 2,
-              mb: 1,
-
-              '&.active': {
-                backgroundColor: '#1976d2',
-                color: '#ffffff'
-              },
-
-              '&.active .MuiListItemIcon-root': {
-                color: '#ffffff'
-              },
-
-              '&:hover': {
-                backgroundColor: '#e3f2fd'
-              },
-
-              '&.active:hover': {
-                backgroundColor: '#1565c0'
-              },
-
-              '& .MuiListItemIcon-root': {
-                color: '#555555',
-                minWidth: 40
-              }
-            }}
-          >
-
-            <ListItemIcon>
-              {item.icon}
-            </ListItemIcon>
-
-            <ListItemText primary={item.text} />
-
-          </ListItemButton>
-
-        ))}
-
-      </List>
-
-    </Drawer>
-
+  return (
+    <aside className={`side ${collapsed ? 'col' : ''}`} aria-label="Main navigation">
+      <div className="side-top">
+        <Link to="/" aria-label="NEXORA Admin home" style={{ textDecoration: 'none' }}><Logo /></Link>
+      </div>
+      <nav className="nav"><NavLinks collapsed={collapsed} /></nav>
+      <div className="side-foot">
+        <div className="nav" style={{ padding: 0 }}>
+          <button type="button" aria-label={label} title={collapsed ? label : undefined} onClick={() => update((s) => { s.collapsed = !s.collapsed; })}>
+            <Icon name="panel" /><span className="nav-l">Collapse sidebar</span>
+          </button>
+        </div>
+      </div>
+    </aside>
   );
 }
 

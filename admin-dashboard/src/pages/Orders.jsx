@@ -1,98 +1,53 @@
-import { useState } from "react";
-import {
-  Box,
-  Typography,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Chip,
-  FormControl,
-  Select,
-  MenuItem,
-} from "@mui/material";
+import { useState } from 'react';
+import { useStore } from '../lib/storeContext';
+import { byId } from '../lib/selectors';
+import { plural, sortBy } from '../lib/format';
+import usePaging from '../hooks/usePaging';
+import OrdersTable from '../components/OrdersTable';
+import { Button, Empty, PageHeader, Pager, SearchBox, Select, Tabs } from '../components/ui';
 
-function Orders({ orders, setOrders }) {
-  const [statusFilter, setStatusFilter] = useState("All");
+const TABS = [['all', 'All'], ['pending', 'Pending'], ['processing', 'Processing'], ['shipped', 'Shipped'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled']];
 
-  const handleStatusChange = (id, newStatus) => {
-  setOrders((prevOrders) =>
-    prevOrders.map((order) =>
-      order.id === id
-        ? { ...order, status: newStatus }
-        : order
-    )
-  );
-};
+function Orders() {
+  const { db } = useStore();
+  const [tab, setTab] = useState('all');
+  const [payment, setPayment] = useState('all');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState({ k: 'date', d: 'desc' });
 
-const filteredOrders = orders.filter((order) => {
-  return (
-    statusFilter === "All" ||
-    order.status === statusFilter
-  );
-});
+  const count = (s) => (s === 'all' ? db.orders.length : db.orders.filter((o) => o.status === s).length);
+  const q = query.trim().toLowerCase();
+  const filtered = db.orders.filter((o) => {
+    const c = byId(db.customers, o.customerId);
+    return (tab === 'all' || o.status === tab)
+      && (payment === 'all' || o.paymentStatus === payment)
+      && `${o.id} ${c?.name || ''} ${c?.email || ''}`.toLowerCase().includes(q);
+  });
+  const { rows, pager, setPage } = usePaging(sortBy(filtered, sort, (o) => ({ date: o.createdAt, total: o.total })));
+  const filtering = q || payment !== 'all' || tab !== 'all';
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h5" sx={{ mb: 3 }}>
-        Orders Management
-      </Typography>
-
-      <FormControl size="small" sx={{ mb: 3, minWidth: 180 }}>
-        <Select
-    value={statusFilter}
-    onChange={(e) => setStatusFilter(e.target.value)}
-  >
-    <MenuItem value="All">All Orders</MenuItem>
-    <MenuItem value="Pending">Pending</MenuItem>
-    <MenuItem value="Shipped">Shipped</MenuItem>
-    <MenuItem value="Delivered">Delivered</MenuItem>
-  </Select>
-</FormControl>
-
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Order ID</TableCell>
-              <TableCell>Customer</TableCell>
-              <TableCell>Product</TableCell>
-              <TableCell>Amount</TableCell>
-              <TableCell>Status</TableCell>
-            </TableRow>
-          </TableHead>
-
-          <TableBody>
-            {filteredOrders.map((order) => (
-              <TableRow key={order.id}>
-                <TableCell>{order.id}</TableCell>
-                <TableCell>{order.customer}</TableCell>
-                <TableCell>{order.product}</TableCell>
-                <TableCell>₹{order.amount}</TableCell>
-               <TableCell>
-  <FormControl size="small">
-    <Select
-      value={order.status}
-      onChange={(e) =>
-        handleStatusChange(order.id, e.target.value)
-      }
-    >
-      <MenuItem value="Pending">Pending</MenuItem>
-      <MenuItem value="Shipped">Shipped</MenuItem>
-      <MenuItem value="Delivered">Delivered</MenuItem>
-    </Select>
-  </FormControl>
-</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Box>
-  )};
-
+    <>
+      <PageHeader title="Orders" subtitle={`${plural(db.orders.length, 'order')} · ${count('pending') + count('processing')} need fulfilment`} />
+      <section className="card" aria-label="Orders">
+        <Tabs label="Filter by status" value={tab} onChange={(v) => { setTab(v); setPage(1); }} items={TABS.map(([v, l]) => [v, l, count(v)])} />
+        <div className="toolbar">
+          <SearchBox value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Search order ID, customer or email" />
+          <Select label="Payment status" width={170} value={payment} onChange={(v) => { setPayment(v); setPage(1); }} options={[['all', 'All payments'], ['paid', 'Paid'], ['pending', 'Pending'], ['refunded', 'Refunded']]} />
+        </div>
+        {rows.length ? (
+          <><OrdersTable rows={rows} sort={sort} onSort={setSort} /><Pager {...pager} /></>
+        ) : (
+          <Empty
+            icon="receipt" title={q ? 'No orders match your search' : 'No orders here yet'}
+            action={filtering && <Button variant="outlined" onClick={() => { setQuery(''); setPayment('all'); setTab('all'); }}>Clear filters</Button>}
+          >
+            {q ? `Nothing matches “${query}”.` : 'Orders with this status will appear here.'}
+          </Empty>
+        )}
+      </section>
+    </>
+  );
+}
 
 export default Orders;
