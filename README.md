@@ -38,7 +38,7 @@ A front-end admin dashboard for an online store, built with **React** and **Java
 
 ## React concepts used
 
-| Concept | Where |
+| Concept | Where (inside `admin-dashboard`) |
 | --- | --- |
 | Context for shared state | `src/components/StoreProvider.jsx` |
 | Custom hooks | `src/hooks/` |
@@ -56,14 +56,6 @@ npm run dev
 ```
 
 Open the address shown in the terminal, usually http://localhost:5173, and click **Use demo account** to sign in.
-
-## Deploy to Vercel
-
-1. In Vercel, choose **Add New > Project** and import this repository.
-2. Set **Root Directory** to `admin-dashboard`. Vite is detected automatically.
-3. Click **Deploy**.
-
-`admin-dashboard/vercel.json` sends every URL to the app, so refreshing a page like `/products` works.
 
 ## Note
 
