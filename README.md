@@ -2,6 +2,22 @@
 
 A front-end admin dashboard for an online store, built with **React** and **JavaScript**.
 
+## Screenshots
+
+![Overview page with revenue chart and order status](docs/screenshots/overview.jpg)
+
+| Login | Products |
+| --- | --- |
+| ![Login page](docs/screenshots/login.jpg) | ![Products list](docs/screenshots/products.jpg) |
+
+| Order details | Dark theme |
+| --- | --- |
+| ![Order details page](docs/screenshots/order-details.jpg) | ![Overview in dark theme](docs/screenshots/overview-dark.jpg) |
+
+<p align="center">
+  <img src="docs/screenshots/mobile.jpg" alt="Overview on a phone" width="260">
+</p>
+
 ## Features
 
 - Login page with form validation (demo only)
@@ -40,6 +56,14 @@ npm run dev
 ```
 
 Open the address shown in the terminal, usually http://localhost:5173, and click **Use demo account** to sign in.
+
+## Deploy to Vercel
+
+1. In Vercel, choose **Add New > Project** and import this repository.
+2. Set **Root Directory** to `admin-dashboard`. Vite is detected automatically.
+3. Click **Deploy**.
+
+`admin-dashboard/vercel.json` sends every URL to the app, so refreshing a page like `/products` works.
 
 ## Note
 
